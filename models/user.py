@@ -19,7 +19,15 @@ class User(db.Model):
     
     # User role (e.g., 'admin', 'user', 'customer')
     role = db.Column(db.String(50), nullable=False, default='user')
-    
+
+    # --- Sprint 21.1: Location fields (optional, nullable) ---
+    # City where the restaurant/NGO is located
+    city = db.Column(db.String(100), nullable=True)
+    # State / province
+    state = db.Column(db.String(100), nullable=True)
+    # Country
+    country = db.Column(db.String(100), nullable=True)
+
     # Timestamp when the user was created, automatically set to the current UTC time
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

@@ -83,6 +83,11 @@ def create_app():
             email = request.form.get("email")
             password = request.form.get("password")
             role = request.form.get("role")
+
+            # Sprint 21.1: Read optional location fields (strip whitespace; store None if empty)
+            city = request.form.get("city", "").strip() or None
+            state = request.form.get("state", "").strip() or None
+            country = request.form.get("country", "").strip() or None
             
             # Validate that required fields are not empty
             if not full_name or not email or not password or not role:
@@ -101,12 +106,15 @@ def create_app():
             # Hash the password securely using Werkzeug
             hashed_password = generate_password_hash(password)
             
-            # Create a new User object
+            # Create a new User object (with optional location fields)
             new_user = User(
                 full_name=full_name,
                 email=email,
                 password_hash=hashed_password,
-                role=role
+                role=role,
+                city=city,
+                state=state,
+                country=country
             )
             
             # Save it into SQLite and commit the transaction
