@@ -7,6 +7,7 @@ from models import db
 from models.user import User
 from models.food_donation import FoodDonation
 from datetime import datetime
+import math
 
 def create_app():
     app = Flask(__name__)
@@ -387,6 +388,46 @@ def create_app():
             search_query=search_query,
             food_type_filter=food_type_filter
         )
+
+    @app.route("/ngo/update-location", methods=["POST"])
+    @login_required
+    def ngo_update_location():
+        user = User.query.get(session["user_id"])
+        
+        # Verify role, only ngo users can update location
+        if not user or user.role != "ngo":
+            return {"success": False, "error": "Unauthorized."}, 403
+            
+        data = request.get_json()
+        if not data:
+            return {"success": False, "error": "Invalid request."}, 400
+            
+        lat = data.get("latitude")
+        lon = data.get("longitude")
+        
+        if lat is None or lon is None:
+            return {"success": False, "error": "Latitude and longitude are required."}, 400
+            
+        try:
+            lat = float(lat)
+            lon = float(lon)
+        except ValueError:
+            return {"success": False, "error": "Latitude and longitude must be numbers."}, 400
+            
+        if not math.isfinite(lat) or not math.isfinite(lon):
+            return {"success": False, "error": "Latitude and longitude must be finite numbers."}, 400
+            
+        # Validate geographic ranges
+        if not (-90 <= lat <= 90):
+            return {"success": False, "error": "Latitude must be between -90 and 90."}, 400
+        if not (-180 <= lon <= 180):
+            return {"success": False, "error": "Longitude must be between -180 and 180."}, 400
+            
+        # Store in session (Sprint 21.3 requirement: do not permanently overwrite User fields unless necessary)
+        session['current_lat'] = lat
+        session['current_lon'] = lon
+        
+        return {"success": True, "message": "Location updated."}
 
     @app.route("/ngo/donation/<int:donation_id>", methods=["GET"])
     @login_required

@@ -22,6 +22,36 @@
         </div>
     </div>
     
+    <!-- Sprint 21.3: Location Detection Section -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <h5 class="mb-1 fw-bold text-muted"><i class="bi bi-geo-alt-fill me-2"></i>Nearby Discovery</h5>
+                        <p class="mb-0 text-muted small" id="location-status-text">
+                            {% if session.get('current_lat') and session.get('current_lon') %}
+                            📍 Location detected
+                            {% else %}
+                            Location not set for nearby search.
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        <button id="btn-use-location" class="btn btn-primary rounded-pill shadow-sm">
+                            <i class="bi bi-crosshair me-2"></i>
+                            {% if session.get('current_lat') and session.get('current_lon') %}
+                            Update My Location
+                            {% else %}
+                            Use My Location
+                            {% endif %}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
     <!-- Filters Section -->
     <div class="row mb-4">
         <div class="col-md-12">
@@ -136,4 +166,72 @@
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const btnUseLocation = document.getElementById("btn-use-location");
+    const statusText = document.getElementById("location-status-text");
+
+    if(btnUseLocation) {
+        btnUseLocation.addEventListener("click", function() {
+            if (!navigator.geolocation) {
+                alert("Geolocation is not supported by your browser.");
+                return;
+            }
+
+            statusText.innerHTML = "Detecting location... <div class='spinner-border spinner-border-sm text-primary' role='status'></div>";
+            btnUseLocation.disabled = true;
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+
+                    // Send to backend endpoint
+                    fetch("{{ url_for('ngo_update_location') }}", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ latitude: lat, longitude: lon })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if(data.success) {
+                            statusText.innerHTML = "📍 Location detected";
+                            btnUseLocation.innerHTML = "<i class='bi bi-crosshair me-2'></i>Update My Location";
+                            // For Sprint 21.3 we just get the location, nearby sorting is for a future sprint.
+                        } else {
+                            statusText.innerHTML = "<span class='text-danger'>" + (data.error || "Error updating location.") + "</span>";
+                        }
+                    })
+                    .catch(error => {
+                        console.error("Error:", error);
+                        statusText.innerHTML = "<span class='text-danger'>Network error while updating location.</span>";
+                    })
+                    .finally(() => {
+                        btnUseLocation.disabled = false;
+                    });
+                },
+                function(error) {
+                    btnUseLocation.disabled = false;
+                    let errorMsg = "Unable to retrieve your location.";
+                    if (error.code === error.PERMISSION_DENIED) {
+                        errorMsg = "Location permission denied. You can continue browsing normally.";
+                    } else if (error.code === error.POSITION_UNAVAILABLE) {
+                        errorMsg = "Location information is unavailable.";
+                    } else if (error.code === error.TIMEOUT) {
+                        errorMsg = "The request to get user location timed out.";
+                    }
+                    statusText.innerHTML = "<span class='text-danger'>" + errorMsg + "</span>";
+                    console.error("Geolocation error:", error);
+                },
+                {
+                    timeout: 10000 // 10 seconds timeout
+                }
+            );
+        });
+    }
+});
+</script>
 {% endblock %}
