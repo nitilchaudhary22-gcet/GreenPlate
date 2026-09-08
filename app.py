@@ -8,6 +8,7 @@ from models.user import User
 from models.food_donation import FoodDonation
 from datetime import datetime
 import math
+from utils.distance import calculate_haversine_distance
 
 def create_app():
     app = Flask(__name__)
@@ -380,6 +381,21 @@ def create_app():
             
         # Execute query
         donations = query.order_by(FoodDonation.id.desc()).all()
+        
+        # Sprint 21.4: Calculate distance for each donation if NGO location is available
+        ngo_lat = session.get('current_lat')
+        ngo_lon = session.get('current_lon')
+        
+        for donation in donations:
+            donation.distance_km = None
+            if ngo_lat is not None and ngo_lon is not None:
+                restaurant = donation.restaurant
+                if restaurant and restaurant.latitude is not None and restaurant.longitude is not None:
+                    dist = calculate_haversine_distance(
+                        ngo_lat, ngo_lon, 
+                        restaurant.latitude, restaurant.longitude
+                    )
+                    donation.distance_km = dist
         
         return render_template(
             "ngo_donations.html", 

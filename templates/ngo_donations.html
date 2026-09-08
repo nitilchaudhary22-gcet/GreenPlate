@@ -123,6 +123,12 @@
                                 <i class="bi bi-clock-history text-danger me-2"></i>
                                 <strong>Expires:</strong> {{ donation.expiry_time.strftime('%b %d, %Y %I:%M %p') }}
                             </li>
+                            {% if donation.distance_km is not none %}
+                            <li class="mb-2">
+                                <i class="bi bi-geo-alt text-success me-2"></i>
+                                <strong>Distance:</strong> {{ "%.1f"|format(donation.distance_km) }} km away
+                            </li>
+                            {% endif %}
                             <li>
                                 <i class="bi bi-info-circle text-info me-2"></i>
                                 <strong>Description:</strong> {{ donation.description or "No description provided." }}
@@ -200,7 +206,8 @@ document.addEventListener("DOMContentLoaded", function() {
                         if(data.success) {
                             statusText.innerHTML = "📍 Location detected";
                             btnUseLocation.innerHTML = "<i class='bi bi-crosshair me-2'></i>Update My Location";
-                            // For Sprint 21.3 we just get the location, nearby sorting is for a future sprint.
+                            // Reload the page to display updated distances while preserving current filters
+                            window.location.reload();
                         } else {
                             statusText.innerHTML = "<span class='text-danger'>" + (data.error || "Error updating location.") + "</span>";
                         }
