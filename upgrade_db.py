@@ -41,6 +41,10 @@ def upgrade_db():
         _add_column_if_missing(cursor, 'user', 'state',   'VARCHAR(100)')
         _add_column_if_missing(cursor, 'user', 'country', 'VARCHAR(100)')
 
+        # --- Sprint 21.2: Location Foundation ---
+        _add_column_if_missing(cursor, 'user', 'latitude',  'REAL')
+        _add_column_if_missing(cursor, 'user', 'longitude', 'REAL')
+
         conn.commit()
         print("\nDatabase upgrade complete.")
     except Exception as e:

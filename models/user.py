@@ -28,6 +28,10 @@ class User(db.Model):
     # Country
     country = db.Column(db.String(100), nullable=True)
 
+    # --- Sprint 21.2: Location Foundation ---
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
+
     # Timestamp when the user was created, automatically set to the current UTC time
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

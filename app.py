@@ -89,6 +89,17 @@ def create_app():
             state = request.form.get("state", "").strip() or None
             country = request.form.get("country", "").strip() or None
             
+            # Sprint 21.2: Read optional coordinates
+            lat_str = request.form.get("latitude", "").strip()
+            lon_str = request.form.get("longitude", "").strip()
+            latitude = None
+            longitude = None
+            try:
+                if lat_str: latitude = float(lat_str)
+                if lon_str: longitude = float(lon_str)
+            except ValueError:
+                return render_template("register.html", error="Invalid format for latitude or longitude.")
+            
             # Validate that required fields are not empty
             if not full_name or not email or not password or not role:
                 return render_template("register.html", error="Please fill out all required fields.")
@@ -114,7 +125,9 @@ def create_app():
                 role=role,
                 city=city,
                 state=state,
-                country=country
+                country=country,
+                latitude=latitude,
+                longitude=longitude
             )
             
             # Save it into SQLite and commit the transaction
