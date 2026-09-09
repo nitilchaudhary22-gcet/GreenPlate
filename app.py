@@ -324,6 +324,50 @@ def create_app():
         # Redirect back to my_donations
         return redirect(url_for("restaurant_my_donations"))
 
+    # --- Sprint 21.4A: Restaurant Location Capture ---
+
+    @app.route("/restaurant/update-location", methods=["POST"])
+    @login_required
+    def restaurant_update_location():
+        # Fetch the current logged-in user
+        user = User.query.get(session["user_id"])
+
+        # Verify role: only restaurant users may use this endpoint
+        if not user or user.role != "restaurant":
+            return {"success": False, "error": "Unauthorized."}, 403
+
+        data = request.get_json()
+        if not data:
+            return {"success": False, "error": "Invalid request."}, 400
+
+        lat = data.get("latitude")
+        lon = data.get("longitude")
+
+        if lat is None or lon is None:
+            return {"success": False, "error": "Latitude and longitude are required."}, 400
+
+        try:
+            lat = float(lat)
+            lon = float(lon)
+        except (ValueError, TypeError):
+            return {"success": False, "error": "Latitude and longitude must be numbers."}, 400
+
+        if not math.isfinite(lat) or not math.isfinite(lon):
+            return {"success": False, "error": "Latitude and longitude must be finite numbers."}, 400
+
+        # Validate geographic ranges
+        if not (-90 <= lat <= 90):
+            return {"success": False, "error": "Latitude must be between -90 and 90."}, 400
+        if not (-180 <= lon <= 180):
+            return {"success": False, "error": "Longitude must be between -180 and 180."}, 400
+
+        # Permanently save to the restaurant's User record
+        user.latitude = lat
+        user.longitude = lon
+        db.session.commit()
+
+        return {"success": True, "message": "Restaurant location saved."}
+
     @app.route("/ngo/dashboard")
     @login_required
     def ngo_dashboard():

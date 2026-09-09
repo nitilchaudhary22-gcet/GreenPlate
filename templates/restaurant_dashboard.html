@@ -1,13 +1,20 @@
 {% extends "base.html" %}
 
 {% block content %}
+<!-- Sprint 21.4B: Leaflet CSS (reliable jsDelivr CDN) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+
 <div class="container my-5">
+
+    <!-- ───── Page Header ───── -->
     <div class="row">
         <div class="col-md-12 text-center mb-4">
             <h1 class="display-4 fw-bold text-success">Restaurant Dashboard</h1>
             <p class="lead">Welcome back, {{ user.full_name }}!</p>
         </div>
     </div>
+
+    <!-- ───── Donation Stats Row ───── -->
     <div class="row mb-4">
         <div class="col-md-3 mb-3">
             <div class="card shadow-sm border-0 bg-light">
@@ -42,6 +49,82 @@
             </div>
         </div>
     </div>
+
+    <!-- ───── Sprint 21.4B: Restaurant Location Card ───── -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow-sm border-0 bg-light">
+                <div class="card-body">
+
+                    <h5 class="fw-bold mb-3">
+                        <i class="bi bi-geo-alt-fill text-success me-2"></i>Restaurant Location
+                    </h5>
+
+                    <!-- Permanent status line (server-rendered; updated by JS after save) -->
+                    <p class="mb-2 text-muted small" id="location-status-text">
+                        {% if user.latitude is not none and user.longitude is not none %}
+                            <span class="text-success fw-semibold">
+                                <i class="bi bi-check-circle-fill me-1"></i>Location saved
+                                &mdash; Lat: {{ "%.5f"|format(user.latitude) }},
+                                Lon: {{ "%.5f"|format(user.longitude) }}
+                            </span>
+                        {% else %}
+                            <span class="text-muted">
+                                <i class="bi bi-exclamation-circle me-1"></i>Restaurant location not set
+                            </span>
+                        {% endif %}
+                    </p>
+
+                    <!-- GPS detection feedback (hidden until detection) -->
+                    <div id="location-detected-info" class="alert alert-info py-2 small mb-3 d-none" role="alert">
+                        <strong>Location detected</strong> &mdash;
+                        Lat: <span id="detected-lat"></span>,
+                        Lon: <span id="detected-lon"></span>
+                        &mdash; Accuracy: <span id="detected-accuracy"></span>
+                    </div>
+
+                    <!-- Error feedback (hidden until error) -->
+                    <div id="location-error-info" class="alert alert-danger py-2 small mb-3 d-none" role="alert">
+                        <span id="location-error-text"></span>
+                    </div>
+
+                    <!-- Interactive map container (hidden until coordinates are available) -->
+                    <div id="location-map-wrapper" class="d-none mb-3">
+                        <div id="location-map"
+                             style="height: 320px; border-radius: 8px; border: 1px solid #dee2e6;">
+                        </div>
+                        <!-- Selected location readout (updated on drag / map click) -->
+                        <div class="mt-2 small text-muted">
+                            <strong>Selected Location</strong> &mdash;
+                            Latitude: <span id="selected-lat-display">—</span>,
+                            Longitude: <span id="selected-lon-display">—</span>
+                        </div>
+                    </div>
+
+                    <!-- Action buttons -->
+                    <div class="d-flex flex-wrap gap-2">
+                        <!-- Primary action: detect / re-detect -->
+                        <button id="btn-detect-location" class="btn btn-primary rounded-pill">
+                            <i class="bi bi-crosshair me-2"></i>
+                            {% if user.latitude is not none and user.longitude is not none %}
+                                Update My Location
+                            {% else %}
+                                Set My Location
+                            {% endif %}
+                        </button>
+
+                        <!-- Confirm button: appears only after coordinates are pending -->
+                        <button id="btn-confirm-location" class="btn btn-success rounded-pill d-none">
+                            <i class="bi bi-check-lg me-2"></i>Confirm This Location
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ───── Action Cards Row ───── -->
     <div class="row">
         <div class="col-md-4">
             <div class="card shadow-sm border-0 feature-card mb-4">
@@ -49,7 +132,8 @@
                     <i class="bi bi-plus-circle text-success fs-1 mb-3"></i>
                     <h5 class="card-title fw-bold">Post Surplus Food</h5>
                     <p class="card-text text-muted">List your surplus food for donation.</p>
-                    <a href="{{ url_for('restaurant_donate') }}" class="btn btn-success rounded-pill px-4">Post Food</a>
+                    <a href="{{ url_for('restaurant_donate') }}"
+                       class="btn btn-success rounded-pill px-4">Post Food</a>
                 </div>
             </div>
         </div>
@@ -59,7 +143,8 @@
                     <i class="bi bi-list-task text-primary fs-1 mb-3"></i>
                     <h5 class="card-title fw-bold">Active Listings</h5>
                     <p class="card-text text-muted">View and manage your current donations.</p>
-                    <a href="{{ url_for('restaurant_my_donations') }}" class="btn btn-outline-primary rounded-pill px-4">View Listings</a>
+                    <a href="{{ url_for('restaurant_my_donations') }}"
+                       class="btn btn-outline-primary rounded-pill px-4">View Listings</a>
                 </div>
             </div>
         </div>
@@ -74,5 +159,267 @@
             </div>
         </div>
     </div>
+
 </div>
+
+<!-- Sprint 21.4B: Leaflet JS (reliable jsDelivr CDN, loaded before our script) -->
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    // ── DOM refs ──────────────────────────────────────────────────────────────
+    const btnDetect      = document.getElementById("btn-detect-location");
+    const btnConfirm     = document.getElementById("btn-confirm-location");
+    const statusText     = document.getElementById("location-status-text");
+    const detectedInfo   = document.getElementById("location-detected-info");
+    const errorInfo      = document.getElementById("location-error-info");
+    const mapWrapper     = document.getElementById("location-map-wrapper");
+    const detectedLatEl  = document.getElementById("detected-lat");
+    const detectedLonEl  = document.getElementById("detected-lon");
+    const detectedAccEl  = document.getElementById("detected-accuracy");
+    const errorTextEl    = document.getElementById("location-error-text");
+    const selectedLatEl  = document.getElementById("selected-lat-display");
+    const selectedLonEl  = document.getElementById("selected-lon-display");
+
+    // ── State ─────────────────────────────────────────────────────────────────
+    let selectedLat = null;
+    let selectedLon = null;
+
+    let leafletMap    = null;
+    let leafletMarker = null;
+
+    // Saved coordinates from the server (null if not set)
+    {% if user.latitude is not none and user.longitude is not none %}
+    const savedLat = {{ user.latitude }};
+    const savedLon = {{ user.longitude }};
+    {% else %}
+    const savedLat = null;
+    const savedLon = null;
+    {% endif %}
+
+    // ── Helper: show error ────────────────────────────────────────────────────
+    function showError(msg) {
+        errorTextEl.textContent = msg;
+        errorInfo.classList.remove("d-none");
+        detectedInfo.classList.add("d-none");
+    }
+
+    // ── Helper: update the selected-coordinate readout ────────────────────────
+    function updateSelectedDisplay(lat, lon) {
+        selectedLat = lat;
+        selectedLon = lon;
+        selectedLatEl.textContent = lat.toFixed(5);
+        selectedLonEl.textContent = lon.toFixed(5);
+    }
+
+    // ── Helper: initialise OR reuse the Leaflet map ───────────────────────────
+    function ensureMap(lat, lon) {
+        if (typeof L === "undefined" || !window.L) {
+            throw new Error("Leaflet is not available.");
+        }
+
+        // Show wrapper before Leaflet calculations
+        mapWrapper.classList.remove("d-none");
+
+        if (leafletMap === null) {
+            // First-time initialisation
+            leafletMap = L.map("location-map").setView([lat, lon], 16);
+
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                maxZoom: 19,
+                attribution:
+                    '&copy; <a href="https://www.openstreetmap.org/copyright"' +
+                    ' target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+            }).addTo(leafletMap);
+
+            // Draggable marker
+            leafletMarker = L.marker([lat, lon], { draggable: true }).addTo(leafletMap);
+
+            // Drag-end: update selected coordinates and reveal confirm button
+            leafletMarker.on("dragend", function () {
+                const pos = leafletMarker.getLatLng();
+                updateSelectedDisplay(pos.lat, pos.lng);
+                btnConfirm.classList.remove("d-none");
+            });
+
+            // Map click: move marker and update selected coordinates
+            leafletMap.on("click", function (e) {
+                leafletMarker.setLatLng(e.latlng);
+                updateSelectedDisplay(e.latlng.lat, e.latlng.lng);
+                btnConfirm.classList.remove("d-none");
+            });
+
+        } else {
+            // Pan and move marker
+            leafletMap.setView([lat, lon], 16);
+            leafletMarker.setLatLng([lat, lon]);
+        }
+
+        // Invalidate size immediately and after layout paint
+        leafletMap.invalidateSize();
+        setTimeout(function () {
+            if (leafletMap) {
+                leafletMap.invalidateSize();
+            }
+        }, 150);
+
+        updateSelectedDisplay(lat, lon);
+    }
+
+    // ── On page load: if saved location exists, display map immediately ────────
+    if (savedLat !== null && savedLon !== null) {
+        try {
+            if (typeof L !== "undefined" && window.L) {
+                ensureMap(savedLat, savedLon);
+            } else {
+                window.addEventListener("load", function () {
+                    if (typeof L !== "undefined" && window.L) {
+                        ensureMap(savedLat, savedLon);
+                    }
+                });
+            }
+        } catch (err) {
+            console.error("Initial map setup error:", err);
+        }
+    }
+
+    // ── Step 1: Detect location via browser Geolocation API ──────────────────
+    btnDetect.addEventListener("click", function () {
+        errorInfo.classList.add("d-none");
+        detectedInfo.classList.add("d-none");
+
+        if (!navigator.geolocation) {
+            showError("Geolocation is not supported by your browser.");
+            return;
+        }
+
+        btnDetect.disabled = true;
+        btnDetect.innerHTML =
+            "<span class='spinner-border spinner-border-sm me-2' role='status'></span>Detecting…";
+
+        navigator.geolocation.getCurrentPosition(
+            // ── Success ───────────────────────────────────────────────────────
+            function (position) {
+                const gpsLat  = position.coords.latitude;
+                const gpsLon  = position.coords.longitude;
+                const gpsAcc  = position.coords.accuracy; // metres
+
+                // 1. Set selectedLat/selectedLon to GPS coordinates
+                selectedLat = gpsLat;
+                selectedLon = gpsLon;
+
+                // 2. Show the detected information
+                detectedLatEl.textContent = gpsLat.toFixed(5);
+                detectedLonEl.textContent = gpsLon.toFixed(5);
+                detectedAccEl.textContent = "approximately " + Math.round(gpsAcc) + " metres";
+                detectedInfo.classList.remove("d-none");
+                errorInfo.classList.add("d-none");
+
+                // 3. Show the map wrapper
+                mapWrapper.classList.remove("d-none");
+
+                // 4-7. Initialize or update map, center, marker, and readout with error safety
+                try {
+                    if (typeof L === "undefined" || !window.L) {
+                        throw new Error("Leaflet is not defined");
+                    }
+                    ensureMap(gpsLat, gpsLon);
+
+                    // 8. Show Confirm button
+                    btnConfirm.classList.remove("d-none");
+
+                    // 9. Restore Detect button to "Detect Again"
+                    btnDetect.disabled = false;
+                    btnDetect.innerHTML =
+                        "<i class='bi bi-crosshair me-2'></i>Detect Again";
+                } catch (mapErr) {
+                    console.error("Map initialization failed:", mapErr);
+                    showError("The interactive map could not be loaded. Please check your internet connection and refresh the page.");
+                    btnDetect.disabled = false;
+                    btnDetect.innerHTML =
+                        "<i class='bi bi-crosshair me-2'></i>Detect Again";
+                }
+            },
+            // ── Error ─────────────────────────────────────────────────────────
+            function (error) {
+                btnDetect.disabled = false;
+                btnDetect.innerHTML =
+                    "<i class='bi bi-crosshair me-2'></i>Try Again";
+
+                let msg = "Unable to retrieve your location.";
+                if (error.code === error.PERMISSION_DENIED) {
+                    msg = "Location permission denied. Please allow location access in your browser and try again.";
+                } else if (error.code === error.POSITION_UNAVAILABLE) {
+                    msg = "Location information is currently unavailable. Please try again.";
+                } else if (error.code === error.TIMEOUT) {
+                    msg = "Location detection timed out. Please try again.";
+                }
+                showError(msg);
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        );
+    });
+
+    // ── Step 2: Confirm — send selected coordinates to backend ───────────────
+    btnConfirm.addEventListener("click", function () {
+        if (selectedLat === null || selectedLon === null) {
+            showError("No location selected. Please detect or choose a location on the map first.");
+            return;
+        }
+
+        // Snapshot values before fetch
+        const latToSave = selectedLat;
+        const lonToSave = selectedLon;
+
+        btnConfirm.disabled = true;
+        btnConfirm.innerHTML =
+            "<span class='spinner-border spinner-border-sm me-2' role='status'></span>Saving…";
+
+        fetch("{{ url_for('restaurant_update_location') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ latitude: latToSave, longitude: lonToSave })
+        })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+            if (data.success) {
+                // Update permanent status line
+                statusText.innerHTML =
+                    "<span class='text-success fw-semibold'>" +
+                    "<i class='bi bi-check-circle-fill me-1'></i>Location saved" +
+                    " &mdash; Lat: " + latToSave.toFixed(5) +
+                    ", Lon: " + lonToSave.toFixed(5) +
+                    "</span>";
+
+                detectedInfo.classList.add("d-none");
+                errorInfo.classList.add("d-none");
+
+                // Reset buttons
+                btnDetect.innerHTML =
+                    "<i class='bi bi-crosshair me-2'></i>Update My Location";
+                btnDetect.disabled = false;
+
+                btnConfirm.disabled = false;
+                btnConfirm.innerHTML =
+                    "<i class='bi bi-check-lg me-2'></i>Confirm This Location";
+
+            } else {
+                showError(data.error || "Failed to save location. Please try again.");
+                btnConfirm.disabled = false;
+                btnConfirm.innerHTML =
+                    "<i class='bi bi-check-lg me-2'></i>Confirm This Location";
+            }
+        })
+        .catch(function () {
+            showError("Network error while saving location. Please check your connection and try again.");
+            btnConfirm.disabled = false;
+            btnConfirm.innerHTML =
+                "<i class='bi bi-check-lg me-2'></i>Confirm This Location";
+        });
+    });
+
+});
+</script>
 {% endblock %}
+
