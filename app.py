@@ -441,6 +441,15 @@ def create_app():
                     )
                     donation.distance_km = dist
         
+        # Sprint 21.5: Nearest-first sorting if NGO has valid current session coordinates
+        if ngo_lat is not None and ngo_lon is not None:
+            donations.sort(
+                key=lambda d: (
+                    d.distance_km is None,
+                    d.distance_km if d.distance_km is not None else 0
+                )
+            )
+        
         return render_template(
             "ngo_donations.html", 
             user=user, 
